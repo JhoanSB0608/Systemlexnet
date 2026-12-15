@@ -5,27 +5,35 @@ const Poder = require('../models/poderModel');
 const Contrato = require('../models/contratoModel');
 const User = require('../models/userModel');
 const Acreedor = require('../models/acreedorModel');
+const { canViewAllRequests } = require('../utils/permissions');
 
 // @desc    Obtener estadísticas para el dashboard
 // @route   GET /api/admin/stats
-// @access  Private/Admin
+// @access  Private/Solicitudes
 const getStats = async (req, res) => {
   try {
-    const totalSolicitudesInsolvencia = await Solicitud.countDocuments({});
-    const totalSolicitudesConciliacion = await Conciliacion.countDocuments({});
-    const totalSolicitudesLiquidacion = await Liquidacion.countDocuments({});
+    // RBAC - Visibilidad de solicitudes: SuperAdmin o viewAllRequests ven
+    // todo; el resto solo lo que ha creado (filtrado en la base de datos).
+    const scopeQuery = canViewAllRequests(req.user) ? {} : { user: req.user._id };
+
+    const totalSolicitudesInsolvencia = await Solicitud.countDocuments(scopeQuery);
+    const totalSolicitudesConciliacion = await Conciliacion.countDocuments(scopeQuery);
+    const totalSolicitudesLiquidacion = await Liquidacion.countDocuments(scopeQuery);
     const totalSolicitudes = totalSolicitudesInsolvencia + totalSolicitudesConciliacion + totalSolicitudesLiquidacion;
 
     const totalUsuarios = await User.countDocuments({});
     const totalAcreedores = await Acreedor.countDocuments({});
 
     const solicitudesPorTipoInsolvencia = await Solicitud.aggregate([
+      { $match: scopeQuery },
       { $group: { _id: '$tipoSolicitud', count: { $sum: 1 } } },
     ]);
     const solicitudesPorTipoConciliacion = await Conciliacion.aggregate([
+      { $match: scopeQuery },
       { $group: { _id: '$tipoSolicitud', count: { $sum: 1 } } },
     ]);
     const solicitudesPorTipoLiquidacion = await Liquidacion.aggregate([
+      { $match: scopeQuery },
       { $group: { _id: '$tipoSolicitud', count: { $sum: 1 } } },
     ]);
 
@@ -39,18 +47,21 @@ const getStats = async (req, res) => {
 
 
     const solicitudesPorMesInsolvencia = await Solicitud.aggregate([
+        { $match: scopeQuery },
         { $group: { 
             _id: { year: { $year: "$createdAt" }, month: { $month: "$createdAt" } }, 
             count: { $sum: 1 } 
         }},
     ]);
     const solicitudesPorMesConciliacion = await Conciliacion.aggregate([
+        { $match: scopeQuery },
         { $group: { 
             _id: { year: { $year: "$createdAt" }, month: { $month: "$createdAt" } }, 
             count: { $sum: 1 } 
         }},
     ]);
     const solicitudesPorMesLiquidacion = await Liquidacion.aggregate([
+        { $match: scopeQuery },
         { $group: { 
             _id: { year: { $year: "$createdAt" }, month: { $month: "$createdAt" } }, 
             count: { $sum: 1 } 
@@ -91,6 +102,10 @@ const getSolicitudes = async (req, res) => {
     // Build query and sort options from request
     const parsedFilters = JSON.parse(filters);
     const query = {};
+    // RBAC - Visibilidad: sin permiso global se restringe a lo propio.
+    if (!canViewAllRequests(req.user)) {
+      query.user = req.user._id;
+    }
     if (parsedFilters.length > 0) {
       query.$and = parsedFilters.map(filter => {
         if (filter.id === 'user.name') { // Corrected filter id
@@ -160,6 +175,10 @@ const getPoderes = async (req, res) => {
 
     const parsedFilters = JSON.parse(filters);
     const query = {};
+    // RBAC - Visibilidad: sin permiso global se restringe a lo propio.
+    if (!canViewAllRequests(req.user)) {
+      query.user = req.user._id;
+    }
     if (parsedFilters.length > 0) {
       query.$and = parsedFilters.map(filter => {
         if (filter.id === 'user.name') {
@@ -213,6 +232,10 @@ const getContratos = async (req, res) => {
 
     const parsedFilters = JSON.parse(filters);
     const query = {};
+    // RBAC - Visibilidad: sin permiso global se restringe a lo propio.
+    if (!canViewAllRequests(req.user)) {
+      query.user = req.user._id;
+    }
     if (parsedFilters.length > 0) {
       query.$and = parsedFilters.map(filter => {
         return { [filter.id]: { $regex: filter.value, $options: 'i' } };
@@ -278,6 +301,13 @@ const uploadAnexo = async (req, res) => {
 
     if (!document) {
       return res.status(404).json({ message: 'Documento no encontrado.' });
+    }
+
+    // RBAC: solo el dueño del documento o quien puede ver todas las
+    // solicitudes (SuperAdmin / viewAllRequests) puede adjuntar anexos.
+    const isOwner = document.user && document.user.toString() === req.user._id.toString();
+    if (!isOwner && !canViewAllRequests(req.user)) {
+      return res.status(403).json({ message: 'No autorizado para modificar este documento.' });
     }
 
     const newAnexo = {

@@ -25,9 +25,12 @@ import PoderPage from './pages/PoderPage';
 import EditarPoderPage from './pages/EditarPoderPage';
 import ContratoPage from './pages/ContratoPage';
 import EditarContratoPage from './pages/EditarContratoPage';
+import PendingApprovalPage from './pages/PendingApprovalPage'; // Cuenta pendiente de activación
+import UsersManagementPage from './pages/UsersManagementPage'; // Gestión de Usuarios (SuperAdmin)
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { ThemeModeProvider, useThemeMode } from './theme/ThemeContext';
+import { isPendingUser, getHomePath } from './config/modules';
 
 export const AuthContext = createContext(null);
 
@@ -82,7 +85,9 @@ const AuthProvider = ({ children }) => {
   const login = useCallback(async (email, password) => {
     const userData = await authLogin(email, password);
     setUser(userData);
-    navigate('/admin');
+    // RBAC: cuenta pendiente -> landing informativa; habilitado -> su primer
+    // módulo permitido; SuperAdmin -> panel principal.
+    navigate(isPendingUser(userData) ? '/pending-approval' : getHomePath(userData));
   }, [navigate]);
 
   const register = useCallback(async (name, email, password) => {
@@ -157,6 +162,9 @@ const AuthProvider = ({ children }) => {
           <Route path="/auth/redirect" element={<AuthRedirectPage />} />
           <Route path="/verify-email" element={<VerificationSuccessPage />} /> {/* New route */}
           <Route path="/" element={<LandingPage />} />
+          {/* Landing informativa para cuentas pendientes de activación.
+              Se-auto-protege: redirige a /login sin sesión o al panel si ya está habilitado. */}
+          <Route path="/pending-approval" element={<PendingApprovalPage />} />
           
           {/* Rutas Privadas */}
           <Route path="/acreedores" element={<PrivateRoute><AcreedoresListPage /></PrivateRoute>} />
@@ -173,6 +181,9 @@ const AuthProvider = ({ children }) => {
           <Route path="/archiver" element={<PrivateRoute><ArchivedRequestsListPage /></PrivateRoute>} />
           <Route path="/poder" element={<PrivateRoute><PoderPage /></PrivateRoute>} />
           <Route path="/contrato" element={<PrivateRoute><ContratoPage /></PrivateRoute>} />
+          {/* Gestión de Usuarios: el guard bloquea a cualquier no-SuperAdmin
+              (AccessDenied) y el backend exige requireSuperAdmin en la API. */}
+          <Route path="/usuarios" element={<PrivateRoute><UsersManagementPage /></PrivateRoute>} />
         </Routes>
       </Container>
     </AuthContext.Provider>

@@ -11,7 +11,11 @@ const AuthRedirectPage = () => {
       try {
         // Store only the token initially. AuthProvider will fetch full user data.
         localStorage.setItem('userInfo', JSON.stringify({ token: token }));
-        window.location.href = '/admin'; // Force reload to trigger AuthProvider's useEffect
+        // /pending-approval actúa como "resolutor de sesión": muestra la
+        // landing de cuenta pendiente si aún no está habilitado, o redirige
+        // automáticamente al primer módulo permitido del usuario.
+        // Force reload to trigger AuthProvider's useEffect
+        window.location.href = '/pending-approval';
       } catch (error) {
         console.error('Failed to store token from URL', error);
         navigate('/login?error=store_failed');

@@ -6,17 +6,18 @@ const {
   getArchiverEntryById,
   uploadArchiverAnexo,
 } = require('../controllers/archiverController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requireModule } = require('../middleware/authMiddleware');
+const requireArchivador = requireModule('archivador');
 
-// All archiver routes require authentication
+// All archiver routes require authentication + módulo Archivador
 router.route('/')
-  .post(protect, createArchiverEntry)
-  .get(protect, getArchiverEntries);
+  .post(protect, requireArchivador, createArchiverEntry)
+  .get(protect, requireArchivador, getArchiverEntries);
 
 router.route('/:id')
-  .get(protect, getArchiverEntryById);
+  .get(protect, requireArchivador, getArchiverEntryById);
 
 router.route('/:id/anexos')
-  .post(protect, uploadArchiverAnexo);
+  .post(protect, requireArchivador, uploadArchiverAnexo);
 
 module.exports = router;

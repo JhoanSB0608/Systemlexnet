@@ -3,23 +3,27 @@ import { AppBar, Toolbar, Button, Box, IconButton, Tooltip, alpha, useTheme } fr
 import { Link } from 'react-router-dom';
 import { AuthContext } from '../App';
 import { useThemeMode } from '../theme/ThemeContext';
+import { NAV_ITEMS, hasModuleAccess, isPendingUser, getHomePath } from '../config/modules';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
-
-const navegacion = [
-  { to: '/acreedores', label: 'Acreedores', color: '#2563eb', icon: '💳' },
-  { to: '/nueva-solicitud', label: 'Nueva Solicitud', color: '#16a34a', icon: '➕' },
-  { to: '/archiver', label: 'Archivador', color: '#d97706', icon: '🗄️' },
-  { to: '/poder', label: 'Poder', color: '#0d9488', icon: '📝' },
-  { to: '/contrato', label: 'Contrato', color: '#4f46e5', icon: '📄' },
-  { to: '/admin', label: 'Admin', color: '#7c3aed', icon: '⚙️', soloAdmin: true },
-];
 
 const Header = () => {
   const { user, logout } = useContext(AuthContext);
   const { mode, toggleMode } = useThemeMode();
   const theme = useTheme();
-  const homePath = user ? '/admin' : '/';
+  const homePath = user ? getHomePath(user) : '/';
+
+  // RBAC - Navegación:
+  // - Cuenta pendiente: sin menú (solo logo, tema y cerrar sesión).
+  // - SuperAdmin: todos los módulos.
+  // - Habilitado: únicamente los módulos de allowedModules.
+  const navegacion = NAV_ITEMS.filter((item) => {
+    if (!user) return false;
+    if (isPendingUser(user)) return false;
+    if (item.superAdminOnly) return user.isSuperAdmin;
+    if (Array.isArray(item.anyOf)) return item.anyOf.some((key) => hasModuleAccess(user, key));
+    return hasModuleAccess(user, item.module);
+  });
 
   return (
     <AppBar
@@ -102,7 +106,7 @@ const Header = () => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.5, sm: 1 } }}>
           {user ? (
             <>
-              {navegacion.filter((n) => !n.soloAdmin || user.isAdmin).map((item) => (
+              {navegacion.map((item) => (
                 <Button
                   key={item.to}
                   color="inherit"

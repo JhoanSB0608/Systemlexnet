@@ -4,6 +4,7 @@ const path = require('path');
 
 const { generateConciliacionPdf } = require('../utils/conciliacionDocumentGenerator');
 const { generateConciliacionDocx } = require('../utils/docxGenerator');
+const { canViewAllRequests } = require('../utils/permissions');
 
 const createConciliacion = async (req, res) => {
   console.log("[conciliacionController] createConciliacion - received body:", JSON.stringify(req.body, null, 2));
@@ -35,7 +36,7 @@ const getConciliacionDocumento = async (req, res) => {
     }
 
     // Security check
-    if (!solicitud.user || (solicitud.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin)) {
+    if (!solicitud.user || (solicitud.user._id.toString() !== req.user._id.toString() && !canViewAllRequests(req.user))) {
         return res.status(401).json({ message: 'No autorizado para ver este documento' });
     }
     
@@ -126,7 +127,7 @@ const updateConciliacion = async (req, res) => {
     }
 
     // Authorization check
-    if (conciliacion.user.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+    if (conciliacion.user.toString() !== req.user._id.toString() && !canViewAllRequests(req.user)) {
       return res.status(401).json({ message: 'No autorizado para actualizar esta solicitud' });
     }
     
@@ -175,7 +176,8 @@ const updateConciliacion = async (req, res) => {
 // GET /api/conciliaciones — lista de conciliaciones del usuario autenticado
 const getMisConciliaciones = async (req, res) => {
   try {
-    const query = { user: req.user._id };
+    // RBAC - Visibilidad: SuperAdmin o viewAllRequests ven todas.
+    const query = canViewAllRequests(req.user) ? {} : { user: req.user._id };
     if (req.query.estado) {
       query.estado = req.query.estado;
     }
@@ -234,7 +236,7 @@ const updateBorrador = async (req, res) => {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     const isOwner = borrador.user && borrador.user.toString() === req.user._id.toString();
-    if (!isOwner && !req.user.isAdmin) {
+    if (!isOwner && !canViewAllRequests(req.user)) {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     if (borrador.estado !== 'borrador') {
@@ -271,7 +273,7 @@ const deleteBorrador = async (req, res) => {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     const isOwner = borrador.user && borrador.user.toString() === req.user._id.toString();
-    if (!isOwner && !req.user.isAdmin) {
+    if (!isOwner && !canViewAllRequests(req.user)) {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     await borrador.deleteOne();

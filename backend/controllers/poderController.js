@@ -2,6 +2,7 @@
 // base de datos (modelo Poder) y permite listarlo/descargarlo de nuevo.
 const { generatePoderPdf } = require('../utils/PoderDocumentGenerator');
 const Poder = require('../models/poderModel');
+const { canViewAllRequests } = require('../utils/permissions');
 
 // POST /api/poder/generar
 // Guarda el poder en la base de datos y responde con el Buffer PDF descargable
@@ -30,7 +31,7 @@ const generarPoder = async (req, res) => {
         return res.status(404).json({ message: 'Borrador no encontrado.' });
       }
       const isOwner = poder.user && poder.user.toString() === req.user._id.toString();
-      if (!isOwner && !req.user.isAdmin) {
+      if (!isOwner && !canViewAllRequests(req.user)) {
         return res.status(403).json({ message: 'No autorizado para finalizar este borrador.' });
       }
       poder.set({ ...data, estado: 'completa' });
@@ -69,7 +70,7 @@ const generarPoder = async (req, res) => {
 // Lista los poderes del usuario autenticado (los administradores pueden ver todos).
 const getMisPoderes = async (req, res) => {
   try {
-    const query = req.user.isAdmin ? {} : { user: req.user._id };
+    const query = canViewAllRequests(req.user) ? {} : { user: req.user._id };
     const poderes = await Poder.find(query)
       .populate('user', 'name email')
       .select('-firma -firmaApoderado')
@@ -91,7 +92,7 @@ const getPoderById = async (req, res) => {
     if (!poder) {
       return res.status(404).json({ message: 'Poder no encontrado.' });
     }
-    if (poder.user && poder.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+    if (poder.user && poder.user._id.toString() !== req.user._id.toString() && !canViewAllRequests(req.user)) {
       return res.status(403).json({ message: 'No autorizado para ver este poder.' });
     }
     res.json(poder);
@@ -109,7 +110,7 @@ const actualizarPoder = async (req, res) => {
     if (!poder) {
       return res.status(404).json({ message: 'Poder no encontrado.' });
     }
-    if (poder.user.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+    if (poder.user.toString() !== req.user._id.toString() && !canViewAllRequests(req.user)) {
       return res.status(403).json({ message: 'No autorizado para actualizar este poder.' });
     }
 
@@ -188,7 +189,7 @@ const updateBorrador = async (req, res) => {
       return res.status(404).json({ message: 'Borrador no encontrado.' });
     }
     const isOwner = borrador.user && borrador.user.toString() === req.user._id.toString();
-    if (!isOwner && !req.user.isAdmin) {
+    if (!isOwner && !canViewAllRequests(req.user)) {
       return res.status(404).json({ message: 'Borrador no encontrado.' });
     }
     if (borrador.estado !== 'borrador') {
@@ -224,7 +225,7 @@ const deleteBorrador = async (req, res) => {
       return res.status(404).json({ message: 'Borrador no encontrado.' });
     }
     const isOwner = borrador.user && borrador.user.toString() === req.user._id.toString();
-    if (!isOwner && !req.user.isAdmin) {
+    if (!isOwner && !canViewAllRequests(req.user)) {
       return res.status(404).json({ message: 'Borrador no encontrado.' });
     }
     await borrador.deleteOne();
@@ -245,7 +246,7 @@ const getPoderDocumento = async (req, res) => {
       return res.status(404).json({ message: 'Poder no encontrado.' });
     }
 
-    if (!poder.user || (poder.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin)) {
+    if (!poder.user || (poder.user._id.toString() !== req.user._id.toString() && !canViewAllRequests(req.user))) {
       return res.status(403).json({ message: 'No autorizado para descargar este poder.' });
     }
 

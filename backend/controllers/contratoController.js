@@ -3,6 +3,7 @@
 // listarlo/descargarlo de nuevo.
 const { generateContratoPdf } = require('../utils/ContratoDocumentGenerator');
 const Contrato = require('../models/contratoModel');
+const { canViewAllRequests } = require('../utils/permissions');
 
 // POST /api/contrato/generar
 // Guarda el contrato en la base de datos y responde con el Buffer PDF descargable.
@@ -30,7 +31,7 @@ const generarContrato = async (req, res) => {
         return res.status(404).json({ message: 'Borrador no encontrado.' });
       }
       const isOwner = contrato.user && contrato.user.toString() === req.user._id.toString();
-      if (!isOwner && !req.user.isAdmin) {
+      if (!isOwner && !canViewAllRequests(req.user)) {
         return res.status(403).json({ message: 'No autorizado para finalizar este borrador.' });
       }
       contrato.set({ ...data, estado: 'completa' });
@@ -68,7 +69,7 @@ const generarContrato = async (req, res) => {
 // Lista los contratos del usuario autenticado (los administradores pueden ver todos).
 const getMisContratos = async (req, res) => {
   try {
-    const query = req.user.isAdmin ? {} : { user: req.user._id };
+    const query = canViewAllRequests(req.user) ? {} : { user: req.user._id };
     const contratos = await Contrato.find(query)
       .populate('user', 'name email')
       .select('-firma -firmaContractual')
@@ -90,7 +91,7 @@ const getContratoById = async (req, res) => {
     if (!contrato) {
       return res.status(404).json({ message: 'Contrato no encontrado.' });
     }
-    if (contrato.user && contrato.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+    if (contrato.user && contrato.user._id.toString() !== req.user._id.toString() && !canViewAllRequests(req.user)) {
       return res.status(403).json({ message: 'No autorizado para ver este contrato.' });
     }
     res.json(contrato);
@@ -108,7 +109,7 @@ const actualizarContrato = async (req, res) => {
     if (!contrato) {
       return res.status(404).json({ message: 'Contrato no encontrado.' });
     }
-    if (contrato.user.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+    if (contrato.user.toString() !== req.user._id.toString() && !canViewAllRequests(req.user)) {
       return res.status(403).json({ message: 'No autorizado para actualizar este contrato.' });
     }
 
@@ -185,7 +186,7 @@ const updateBorrador = async (req, res) => {
       return res.status(404).json({ message: 'Borrador no encontrado.' });
     }
     const isOwner = borrador.user && borrador.user.toString() === req.user._id.toString();
-    if (!isOwner && !req.user.isAdmin) {
+    if (!isOwner && !canViewAllRequests(req.user)) {
       return res.status(404).json({ message: 'Borrador no encontrado.' });
     }
     if (borrador.estado !== 'borrador') {
@@ -221,7 +222,7 @@ const deleteBorrador = async (req, res) => {
       return res.status(404).json({ message: 'Borrador no encontrado.' });
     }
     const isOwner = borrador.user && borrador.user.toString() === req.user._id.toString();
-    if (!isOwner && !req.user.isAdmin) {
+    if (!isOwner && !canViewAllRequests(req.user)) {
       return res.status(404).json({ message: 'Borrador no encontrado.' });
     }
     await borrador.deleteOne();
@@ -242,7 +243,7 @@ const getContratoDocumento = async (req, res) => {
       return res.status(404).json({ message: 'Contrato no encontrado.' });
     }
 
-    if (!contrato.user || (contrato.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin)) {
+    if (!contrato.user || (contrato.user._id.toString() !== req.user._id.toString() && !canViewAllRequests(req.user))) {
       return res.status(403).json({ message: 'No autorizado para descargar este contrato.' });
     }
 

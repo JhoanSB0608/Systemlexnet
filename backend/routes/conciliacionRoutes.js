@@ -4,7 +4,8 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { createConciliacion, getConciliacionDocumento, getConciliacionById, updateConciliacion, getMisConciliaciones, saveBorrador, updateBorrador, deleteBorrador } = require('../controllers/conciliacionController.js');
-const { protect } = require('../middleware/authMiddleware.js');
+const { protect, requireModule } = require('../middleware/authMiddleware.js');
+const requireSolicitudes = requireModule('solicitudes');
 
 // Multer config for file uploads
 const storage = multer.diskStorage({
@@ -27,22 +28,22 @@ const uploadFields = upload.fields([
 ]);
 
 router.route('/')
-  .post(protect, uploadFields, createConciliacion)
-  .get(protect, getMisConciliaciones);
+  .post(protect, requireSolicitudes, uploadFields, createConciliacion)
+  .get(protect, requireSolicitudes, getMisConciliaciones);
 
 // Rutas de borrador (guardado parcial). Se registran antes de /:id para que
 // "borrador" no sea interpretado como un ObjectId.
 router.route('/borrador')
-  .post(protect, saveBorrador);
+  .post(protect, requireSolicitudes, saveBorrador);
 
 router.route('/borrador/:id')
-  .put(protect, updateBorrador)
-  .delete(protect, deleteBorrador);
+  .put(protect, requireSolicitudes, updateBorrador)
+  .delete(protect, requireSolicitudes, deleteBorrador);
 
 router.route('/:id')
-    .get(protect, getConciliacionById)
-    .put(protect, uploadFields, updateConciliacion);
+    .get(protect, requireSolicitudes, getConciliacionById)
+    .put(protect, requireSolicitudes, uploadFields, updateConciliacion);
 
-router.route('/:id/documento').get(protect, getConciliacionDocumento);
+router.route('/:id/documento').get(protect, requireSolicitudes, getConciliacionDocumento);
 
 module.exports = router;

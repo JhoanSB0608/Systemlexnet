@@ -106,9 +106,12 @@ app.use("/api/files", fileRoutes);
 //     🛑 MIDDLEWARE ERRORES
 // =============================
 //
+// Respeta el status que el middleware ya haya fijado (401/403/404...) y
+// solo usa 500 como último recurso.
 app.use((err, req, res, next) => {
   console.error("Error global:", err);
-  res.status(500).json({ message: err.message || "Error interno del servidor" });
+  const status = res.statusCode && res.statusCode !== 200 ? res.statusCode : 500;
+  res.status(status).json({ message: err.message || "Error interno del servidor" });
 });
 
 // Iniciar servidor

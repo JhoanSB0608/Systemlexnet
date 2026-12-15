@@ -3,13 +3,14 @@ const fs = require('fs');
 const path = require('path');
 const { generateSolicitudPdf } = require('../utils/documentGenerator');
 const { generateSolicitudDocx } = require('../utils/docxGenerator');
+const { canViewAllRequests } = require('../utils/permissions');
 
 const getSolicitudById = async (req, res) => {
   try {
     const solicitud = await Solicitud.findById(req.params.id).populate('user', 'name email');
     if (solicitud) {
       // Security check: User can only access their own documents unless they are an admin
-      if (solicitud.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+      if (solicitud.user._id.toString() !== req.user._id.toString() && !canViewAllRequests(req.user)) {
         return res.status(401).json({ message: 'No autorizado para ver esta solicitud' });
       }
       res.json(solicitud);
@@ -33,7 +34,7 @@ const updateSolicitud = async (req, res) => {
     }
 
     // Security check: User can only update their own documents unless they are an admin
-    if (solicitud.user.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+    if (solicitud.user.toString() !== req.user._id.toString() && !canViewAllRequests(req.user)) {
       return res.status(401).json({ message: 'No autorizado para actualizar esta solicitud' });
     }
     
@@ -97,7 +98,9 @@ const updateSolicitud = async (req, res) => {
 
 const getMisSolicitudes = async (req, res) => {
   try {
-    const query = { user: req.user._id };
+    // RBAC - Visibilidad de solicitudes:
+    // SuperAdmin o viewAllRequests -> todas; el resto solo las propias.
+    const query = canViewAllRequests(req.user) ? {} : { user: req.user._id };
     // Filtro opcional: /api/solicitudes?estado=borrador | completa
     if (req.query.estado) {
       query.estado = req.query.estado;
@@ -174,7 +177,7 @@ const updateBorrador = async (req, res) => {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     const isOwner = borrador.user && borrador.user.toString() === req.user._id.toString();
-    if (!isOwner && !req.user.isAdmin) {
+    if (!isOwner && !canViewAllRequests(req.user)) {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     if (borrador.estado !== 'borrador') {
@@ -212,7 +215,7 @@ const deleteBorrador = async (req, res) => {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     const isOwner = borrador.user && borrador.user.toString() === req.user._id.toString();
-    if (!isOwner && !req.user.isAdmin) {
+    if (!isOwner && !canViewAllRequests(req.user)) {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     await borrador.deleteOne();
@@ -267,7 +270,7 @@ const getSolicitudDocumento = async (req, res) => {
     }
 
     // Security check: User can only access their own documents unless they are an admin
-    if (!solicitud.user || (solicitud.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin)) {
+    if (!solicitud.user || (solicitud.user._id.toString() !== req.user._id.toString() && !canViewAllRequests(req.user))) {
         return res.status(401).json({ message: 'No autorizado para ver este documento' });
     }
 

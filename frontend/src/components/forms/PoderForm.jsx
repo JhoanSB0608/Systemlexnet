@@ -155,6 +155,16 @@ const sanitizeBorradorPayload = (data) => {
   );
 };
 
+// Metadatos (label/icono/color) de cada sección del formulario de poder.
+// Se define fuera del componente porque no depende de theme ni de estado.
+const SECTION_META = {
+  destinatario: { label: 'Destinatario', icon: BusinessIcon, color: '#2196f3' },
+  partes: { label: 'Partes (Poderdante/Apoderado)', icon: PersonIcon, color: '#673ab7' },
+  siniestro: { label: 'Detalles Siniestro', icon: AssignmentIcon, color: '#ff5722' },
+  firmaPoderdante: { label: 'Firma Poderdante', icon: CreateIcon, color: '#795548' },
+  firmaApoderado: { label: 'Firma Apoderado', icon: CreateIcon, color: '#00897b' },
+};
+
 const PoderForm = ({ onSubmit, isUploading, initialData, isUpdating }) => {
   const theme = useTheme();
   const [tabValue, setTabValue] = useState(0);
@@ -231,6 +241,28 @@ const PoderForm = ({ onSubmit, isUploading, initialData, isUpdating }) => {
   const watchedFirmaApoSource = watch('firmaApoderado.source');
   const watchedTipo = watch('tipo');
   const esLiquidacion = watchedTipo === 'liquidacion';
+
+  // ===== Secciones del formulario según el tipo de poder =====
+  // Fuente única de verdad del orden de secciones. El poder de Liquidación
+  // Patrimonial Directa NO incluye "siniestro" (sección propia del SOAT).
+  const sectionKeys = esLiquidacion
+    ? ['destinatario', 'partes', 'firmaPoderdante', 'firmaApoderado']
+    : ['destinatario', 'partes', 'siniestro', 'firmaPoderdante', 'firmaApoderado'];
+
+  const tabsConfig = sectionKeys.map((key) => ({ key, ...SECTION_META[key] }));
+
+  // Índice de una sección DENTRO del conjunto vigente (devuelve -1 si no
+  // existe en este tipo de poder). Evita los índices fijos que hacían que
+  // el panel de "Siniestro" (SOAT) se mostrara en Liquidación.
+  const tabIndexOf = (key) => sectionKeys.indexOf(key);
+
+  // Si el usuario cambia de tipo con la pestaña fuera del nuevo rango
+  // (SOAT tiene 5 secciones, Liquidación 4), recorrerla al último válido.
+  useEffect(() => {
+    if (tabValue > sectionKeys.length - 1) {
+      setTabValue(Math.max(sectionKeys.length - 1, 0));
+    }
+  }, [sectionKeys.length, tabValue]);
 
   // Mantener signatureSource en sync con el valor del formulario
   useEffect(() => {
@@ -428,7 +460,7 @@ const PoderForm = ({ onSubmit, isUploading, initialData, isUpdating }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedWatchedAll, borradorId]);
 
-  const handleSaveSection = async (sectionName, nextTabIndex) => {
+  const handleSaveSection = async (sectionName, nextSectionKey) => {
     setIsSaving(true);
     let fieldsToValidate = [];
 
@@ -466,8 +498,13 @@ const PoderForm = ({ onSubmit, isUploading, initialData, isUpdating }) => {
         await new Promise(resolve => setTimeout(resolve, 500)); // Simulate save
       }
       setSavedSections(prev => ({ ...prev, [sectionName]: true }));
-      if (nextTabIndex !== undefined) {
-        setTabValue(nextTabIndex);
+      if (nextSectionKey) {
+        // La navegación se resuelve por NOMBRE de sección, no por índice
+        // fijo: el índice cambia según el tipo de poder elegido.
+        const nextIndex = tabIndexOf(nextSectionKey);
+        if (nextIndex >= 0) {
+          setTabValue(nextIndex);
+        }
       }
     } else {
       setValidationError('Hay errores en la sección actual. Por favor, revise los campos marcados.');
@@ -557,22 +594,10 @@ const PoderForm = ({ onSubmit, isUploading, initialData, isUpdating }) => {
     }
   };
 
-  const completionPercentage = (Object.values(savedSections).filter(Boolean).length / Object.values(savedSections).length) * 100;
-
-  const tabsConfig = esLiquidacion
-    ? [
-        { key: 'destinatario', label: 'Destinatario', icon: BusinessIcon, color: '#2196f3' },
-        { key: 'partes', label: 'Partes (Poderdante/Apoderado)', icon: PersonIcon, color: '#673ab7' },
-        { key: 'firmaPoderdante', label: 'Firma Poderdante', icon: CreateIcon, color: '#795548' },
-        { key: 'firmaApoderado', label: 'Firma Apoderado', icon: CreateIcon, color: '#00897b' },
-      ]
-    : [
-        { key: 'destinatario', label: 'Destinatario', icon: BusinessIcon, color: '#2196f3' },
-        { key: 'partes', label: 'Partes (Poderdante/Apoderado)', icon: PersonIcon, color: '#673ab7' },
-        { key: 'siniestro', label: 'Detalles Siniestro', icon: AssignmentIcon, color: '#ff5722' },
-        { key: 'firmaPoderdante', label: 'Firma Poderdante', icon: CreateIcon, color: '#795548' },
-        { key: 'firmaApoderado', label: 'Firma Apoderado', icon: CreateIcon, color: '#00897b' },
-      ];
+  // Progreso calculado SOLO sobre las secciones del tipo seleccionado
+  // (si no, en Liquidación nunca llegaría al 100% por el "siniestro" ausente).
+  const completedSections = sectionKeys.filter((key) => savedSections[key]).length;
+  const completionPercentage = (completedSections / sectionKeys.length) * 100;
 
   return (
     <Box>
@@ -673,7 +698,10 @@ const PoderForm = ({ onSubmit, isUploading, initialData, isUpdating }) => {
           {tabsConfig.map((tab, index) => {
             const Icon = tab.icon;
             const isSaved = savedSections[tab.key];
-            const isDisabled = index > 0 && !Object.values(savedSections).slice(0, index).every(Boolean);
+            // Se evalúa contra el orden REAL de las secciones del tipo vigente
+            // (Object.values(savedSections) tiene un orden fijo que no coincide
+            // con las 4 secciones de Liquidación y dejaba bloqueada la última).
+            const isDisabled = index > 0 && !sectionKeys.slice(0, index).every((key) => savedSections[key]);
             return (
               <Tab
                 key={tab.key}
@@ -695,22 +723,22 @@ const PoderForm = ({ onSubmit, isUploading, initialData, isUpdating }) => {
       </GlassCard>
 
       <form onSubmit={handleSubmit(customOnSubmit)}>
-        {/* Tab 0: Destinatario */}
-        <TabPanel value={tabValue} index={0}>
+        {/* Sección: Destinatario */}
+        <TabPanel value={tabValue} index={tabIndexOf('destinatario')}>
           <GlassCard><Box p={3}><Stack spacing={3}>
             <Typography variant="h6">Datos del Destinatario (Señores)</Typography>
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}><GlassTextField {...register('destinatario.entidad')} label="Entidad" fullWidth /></Grid>
               <Grid item xs={12} sm={6}><GlassTextField {...register('destinatario.ciudad')} label="Ciudad" fullWidth /></Grid>
             </Grid>
-            <Button variant="contained" onClick={() => handleSaveSection('destinatario', 1)} disabled={isSaving} startIcon={isSaving ? null : <SaveIcon />}>
+            <Button variant="contained" onClick={() => handleSaveSection('destinatario', 'partes')} disabled={isSaving} startIcon={isSaving ? null : <SaveIcon />}>
               {isSaving ? 'Guardando...' : 'Guardar y Continuar'}
             </Button>
           </Stack></Box></GlassCard>
         </TabPanel>
 
-        {/* Tab 1: Partes */}
-        <TabPanel value={tabValue} index={1}>
+        {/* Sección: Partes */}
+        <TabPanel value={tabValue} index={tabIndexOf('partes')}>
           <GlassCard><Box p={3}><Stack spacing={3}>
             <Typography variant="h6">Datos del Poderdante</Typography>
             <Grid container spacing={2}>
@@ -774,14 +802,17 @@ const PoderForm = ({ onSubmit, isUploading, initialData, isUpdating }) => {
                 </>
               )}
             </Grid>
-            <Button variant="contained" onClick={() => handleSaveSection('partes', 2)} disabled={isSaving} startIcon={isSaving ? null : <SaveIcon />}>
+            <Button variant="contained" onClick={() => handleSaveSection('partes', esLiquidacion ? 'firmaPoderdante' : 'siniestro')} disabled={isSaving} startIcon={isSaving ? null : <SaveIcon />}>
               {isSaving ? 'Guardando...' : 'Guardar y Continuar'}
             </Button>
           </Stack></Box></GlassCard>
         </TabPanel>
 
-        {/* Tab 2: Siniestro */}
-        <TabPanel value={tabValue} index={2}>
+        {/* Sección: Siniestro — EXCLUSIVA del poder SOAT.
+            En Liquidación Patrimonial Directa no existe esta sección: por eso
+            se omite del todo además de resolver el índice dinámicamente. */}
+        {!esLiquidacion && (
+        <TabPanel value={tabValue} index={tabIndexOf('siniestro')}>
           <GlassCard><Box p={3}><Stack spacing={3}>
             <Typography variant="h6">Detalles del Siniestro y Póliza</Typography>
             <Grid container spacing={2}>
@@ -808,14 +839,15 @@ const PoderForm = ({ onSubmit, isUploading, initialData, isUpdating }) => {
               <Grid item xs={12} sm={6}><GlassTextField {...register('siniestro.poliza', { required: 'Requerido' })} label="Número de Póliza" fullWidth error={!!errors.siniestro?.poliza} helperText={errors.siniestro?.poliza?.message} /></Grid>
               <Grid item xs={12} sm={6}><GlassTextField {...register('siniestro.fecha', { required: 'Requerido' })} label="Fecha del Siniestro" type="date" InputLabelProps={{ shrink: true }} fullWidth error={!!errors.siniestro?.fecha} helperText={errors.siniestro?.fecha?.message} /></Grid>
             </Grid>
-            <Button variant="contained" onClick={() => handleSaveSection('siniestro', 3)} disabled={isSaving} startIcon={isSaving ? null : <SaveIcon />}>
+            <Button variant="contained" onClick={() => handleSaveSection('siniestro', 'firmaPoderdante')} disabled={isSaving} startIcon={isSaving ? null : <SaveIcon />}>
               {isSaving ? 'Guardando...' : 'Guardar y Continuar'}
             </Button>
           </Stack></Box></GlassCard>
         </TabPanel>
+        )}
 
-        {/* Tab 3: Firma del Poderdante */}
-        <TabPanel value={tabValue} index={3}>
+        {/* Sección: Firma del Poderdante */}
+        <TabPanel value={tabValue} index={tabIndexOf('firmaPoderdante')}>
           <GlassCard><Box p={3}>
             <SignatureEditor
               label="Firma del Poderdante"
@@ -826,14 +858,14 @@ const PoderForm = ({ onSubmit, isUploading, initialData, isUpdating }) => {
               canvasRef={sigCanvas}
               onEnd={() => setValue('firma.data', sigCanvas.current ? sigCanvas.current.getTrimmedCanvas().toDataURL('image/png') : null)}
             />
-            <Box mt={3}><Button variant="contained" onClick={() => handleSaveSection('firmaPoderdante', 4)} disabled={isSaving} startIcon={isSaving ? null : <SaveIcon />}>
+            <Box mt={3}><Button variant="contained" onClick={() => handleSaveSection('firmaPoderdante', 'firmaApoderado')} disabled={isSaving} startIcon={isSaving ? null : <SaveIcon />}>
               {isSaving ? 'Guardando...' : 'Guardar y Continuar'}
             </Button></Box>
           </Box></GlassCard>
         </TabPanel>
 
-        {/* Tab 4: Firma del Apoderado y Envío */}
-        <TabPanel value={tabValue} index={4}>
+        {/* Sección: Firma del Apoderado y Envío */}
+        <TabPanel value={tabValue} index={tabIndexOf('firmaApoderado')}>
           <GlassCard><Box p={3}><Stack spacing={3}>
             <SignatureEditor
               label="Firma del Apoderado"

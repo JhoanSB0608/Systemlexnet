@@ -4,7 +4,8 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { createLiquidacion, getLiquidacionDocumento, getLiquidacionAnexos, getLiquidacionById, updateLiquidacion, getMisLiquidaciones, saveBorrador, updateBorrador, deleteBorrador } = require('../controllers/liquidacionController.js');
-const { protect } = require('../middleware/authMiddleware.js');
+const { protect, requireModule } = require('../middleware/authMiddleware.js');
+const requireSolicitudes = requireModule('solicitudes');
 
 // Multer config for file uploads
 const storage = multer.diskStorage({
@@ -27,24 +28,24 @@ const uploadFields = upload.fields([
 ]);
 
 router.route('/')
-  .post(protect, uploadFields, createLiquidacion)
-  .get(protect, getMisLiquidaciones);
+  .post(protect, requireSolicitudes, uploadFields, createLiquidacion)
+  .get(protect, requireSolicitudes, getMisLiquidaciones);
 
 // Rutas de borrador (guardado parcial). Se registran antes de /:id para que
 // "borrador" no sea interpretado como un ObjectId.
 router.route('/borrador')
-  .post(protect, saveBorrador);
+  .post(protect, requireSolicitudes, saveBorrador);
 
 router.route('/borrador/:id')
-  .put(protect, updateBorrador)
-  .delete(protect, deleteBorrador);
+  .put(protect, requireSolicitudes, updateBorrador)
+  .delete(protect, requireSolicitudes, deleteBorrador);
 
 router.route('/:id')
-  .get(protect, getLiquidacionById)
-  .put(protect, uploadFields, updateLiquidacion);
+  .get(protect, requireSolicitudes, getLiquidacionById)
+  .put(protect, requireSolicitudes, uploadFields, updateLiquidacion);
 
-router.route('/:id/documento').get(protect, getLiquidacionDocumento);
+router.route('/:id/documento').get(protect, requireSolicitudes, getLiquidacionDocumento);
 
-router.route('/:id/anexos').get(protect, getLiquidacionAnexos);
+router.route('/:id/anexos').get(protect, requireSolicitudes, getLiquidacionAnexos);
 
 module.exports = router;

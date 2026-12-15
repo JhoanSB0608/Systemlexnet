@@ -1,6 +1,8 @@
-import React, { useState, useMemo, useEffect, Fragment } from 'react';
+import React, { useState, useMemo, useEffect, useContext, Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
+import { AuthContext } from '../App';
+import { hasModuleAccess } from '../config/modules';
 import { getAdminStats, getAdminSolicitudes, getAdminPoderes, getAdminContratos, uploadAnexo } from '../services/adminService';
 import { downloadSolicitudDocument } from '../services/solicitudService';
 import { downloadConciliacionDocument } from '../services/conciliacionService';
@@ -1902,6 +1904,18 @@ const DescriptionModal = ({ open, onClose, onConfirm, defaultValue = '' }) => {
 const AdminPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
+  const { user } = useContext(AuthContext);
+  // RBAC: cada pestaña del panel se muestra solo si el usuario tiene el
+  // módulo correspondiente (o es SuperAdmin). El panel se puede abrir con
+  // cualquiera de los tres módulos de listado.
+  const canSeeSolicitudes = hasModuleAccess(user, 'solicitudes');
+  const canSeePoderes = hasModuleAccess(user, 'poderes');
+  const canSeeContratos = hasModuleAccess(user, 'contratos');
+  const availableViews = [
+    canSeeSolicitudes && 'solicitudes',
+    canSeePoderes && 'poderes',
+    canSeeContratos && 'contratos',
+  ].filter(Boolean);
   const [tabIndex, setTabIndex] = useState(1);
   const [sorting, setSorting] = useState([]);
   const [columnFilters, setColumnFilters] = useState([]);
@@ -1911,7 +1925,9 @@ const AdminPage = () => {
   const debouncedLocalFilters = useDebounce(localFilters, 500);
   const [expanded, setExpanded] = useState({});
 
-  const [historialView, setHistorialView] = useState('solicitudes'); // 'solicitudes' | 'poderes' | 'contratos'
+  // Estado inicial de la sub-vista: el primer módulo que el usuario tenga
+  // asignado (evita quedarse en una pestaña que no puede ver).
+  const [historialView, setHistorialView] = useState(availableViews[0] || 'solicitudes'); // 'solicitudes' | 'poderes' | 'contratos'
   const [poderFilters, setPoderFilters] = useState([]);
   const [poderPagination, setPoderPagination] = useState({ pageIndex: 0, pageSize: 10 });
   const [localPoderFilters, setLocalPoderFilters] = useState({ user: '', poderdante: '', apoderado: '', entidad: '' });
@@ -2045,6 +2061,8 @@ const AdminPage = () => {
   const { data: stats, isLoading: isLoadingStats, isError: isErrorStats, refetch: refetchStats } = useQuery({ 
     queryKey: ['adminStats', refreshKey], 
     queryFn: getAdminStats,
+    // Solo se piden estadísticas si el usuario tiene el módulo Solicitudes.
+    enabled: canSeeSolicitudes,
     staleTime: 30000,
   });
 
@@ -2069,7 +2087,7 @@ const AdminPage = () => {
       });
       return data;
     },
-    enabled: tabIndex === 1,
+    enabled: tabIndex === 1 && canSeeSolicitudes,
     keepPreviousData: true,
     staleTime: 10000,
   });
@@ -2508,12 +2526,16 @@ const AdminPage = () => {
                 }
               }}
             >
+              {canSeeSolicitudes && (
+                <Tab 
+                  value={0}
+                  icon={<DashboardIcon />} 
+                  iconPosition="start" 
+                  label="Dashboard" 
+                />
+              )}
               <Tab 
-                icon={<DashboardIcon />} 
-                iconPosition="start" 
-                label="Dashboard" 
-              />
-              <Tab 
+                value={1}
                 icon={
                   <Badge 
                     badgeContent={solicitudesData?.totalRows || 0} 
@@ -2590,40 +2612,46 @@ const AdminPage = () => {
                     }
                   }}
                 >
-                  <Tab 
-                    value="solicitudes" 
-                    icon={<AssignmentIcon />} 
-                    iconPosition="start" 
-                    label="Solicitudes" 
-                  />
-                  <Tab 
-                    value="poderes" 
-                    icon={
-                      <Badge 
-                        badgeContent={poderesData?.totalRows || 0} 
-                        color="secondary"
-                        max={999}
-                      >
-                        <Gavel />
-                      </Badge>
-                    } 
-                    iconPosition="start" 
-                    label="Poderes" 
-                  />
-                  <Tab 
-                    value="contratos" 
-                    icon={
-                      <Badge 
-                        badgeContent={contratosData?.totalRows || 0} 
-                        color="secondary"
-                        max={999}
-                      >
-                        <DescriptionIcon />
-                      </Badge>
-                    } 
-                    iconPosition="start" 
-                    label="Contratos" 
-                  />
+                  {canSeeSolicitudes && (
+                    <Tab 
+                      value="solicitudes" 
+                      icon={<AssignmentIcon />} 
+                      iconPosition="start" 
+                      label="Solicitudes" 
+                    />
+                  )}
+                  {canSeePoderes && (
+                    <Tab 
+                      value="poderes" 
+                      icon={
+                        <Badge 
+                          badgeContent={poderesData?.totalRows || 0} 
+                          color="secondary"
+                          max={999}
+                        >
+                          <Gavel />
+                        </Badge>
+                      } 
+                      iconPosition="start" 
+                      label="Poderes" 
+                    />
+                  )}
+                  {canSeeContratos && (
+                    <Tab 
+                      value="contratos" 
+                      icon={
+                        <Badge 
+                          badgeContent={contratosData?.totalRows || 0} 
+                          color="secondary"
+                          max={999}
+                        >
+                          <DescriptionIcon />
+                        </Badge>
+                      } 
+                      iconPosition="start" 
+                      label="Contratos" 
+                    />
+                  )}
                 </Tabs>
               </GlassCard>
 

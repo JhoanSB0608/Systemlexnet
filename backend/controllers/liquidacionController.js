@@ -4,6 +4,7 @@ const path = require('path');
 
 const { generateLiquidacionPdf } = require('../utils/LiquidacionDocumentGenerator');
 const { generateLiquidacionAnexosPdf } = require('../utils/AnexosLiquidacionDocumentGenerator');
+const { canViewAllRequests } = require('../utils/permissions');
 
 const TIPO_LIQUIDACION = 'Solicitud de Liquidación Patrimonial Directa de Persona Natural No Comerciante';
 
@@ -69,7 +70,7 @@ const getLiquidacionDocumento = async (req, res) => {
       return res.status(404).json({ message: 'Solicitud de liquidación no encontrada' });
     }
 
-    if (!liquidacion.user || (liquidacion.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin)) {
+    if (!liquidacion.user || (liquidacion.user._id.toString() !== req.user._id.toString() && !canViewAllRequests(req.user))) {
       return res.status(401).json({ message: 'No autorizado para ver este documento' });
     }
 
@@ -138,7 +139,7 @@ const getLiquidacionAnexos = async (req, res) => {
       return res.status(404).json({ message: 'Solicitud de liquidación no encontrada' });
     }
 
-    if (!liquidacion.user || (liquidacion.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin)) {
+    if (!liquidacion.user || (liquidacion.user._id.toString() !== req.user._id.toString() && !canViewAllRequests(req.user))) {
       return res.status(401).json({ message: 'No autorizado para ver este documento' });
     }
 
@@ -158,7 +159,7 @@ const getLiquidacionById = async (req, res) => {
   try {
     const liquidacion = await Liquidacion.findById(req.params.id).populate('user', 'name email');
     if (liquidacion) {
-      if (liquidacion.user && liquidacion.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+      if (liquidacion.user && liquidacion.user._id.toString() !== req.user._id.toString() && !canViewAllRequests(req.user)) {
         return res.status(401).json({ message: 'No autorizado para ver esta solicitud' });
       }
       res.json(liquidacion);
@@ -179,7 +180,7 @@ const updateLiquidacion = async (req, res) => {
       return res.status(404).json({ message: 'Solicitud de liquidación no encontrada' });
     }
 
-    if (liquidacion.user.toString() !== req.user._id.toString() && !req.user.isAdmin) {
+    if (liquidacion.user.toString() !== req.user._id.toString() && !canViewAllRequests(req.user)) {
       return res.status(401).json({ message: 'No autorizado para actualizar esta solicitud' });
     }
 
@@ -231,7 +232,8 @@ const updateLiquidacion = async (req, res) => {
 
 const getMisLiquidaciones = async (req, res) => {
   try {
-    const query = { user: req.user._id };
+    // RBAC - Visibilidad: SuperAdmin o viewAllRequests ven todas.
+    const query = canViewAllRequests(req.user) ? {} : { user: req.user._id };
     if (req.query.estado) {
       query.estado = req.query.estado;
     }
@@ -293,7 +295,7 @@ const updateBorrador = async (req, res) => {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     const isOwner = borrador.user && borrador.user.toString() === req.user._id.toString();
-    if (!isOwner && !req.user.isAdmin) {
+    if (!isOwner && !canViewAllRequests(req.user)) {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     if (borrador.estado !== 'borrador') {
@@ -348,7 +350,7 @@ const deleteBorrador = async (req, res) => {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     const isOwner = borrador.user && borrador.user.toString() === req.user._id.toString();
-    if (!isOwner && !req.user.isAdmin) {
+    if (!isOwner && !canViewAllRequests(req.user)) {
       return res.status(404).json({ message: 'Borrador no encontrado' });
     }
     await borrador.deleteOne();

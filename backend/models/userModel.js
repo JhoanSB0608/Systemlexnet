@@ -11,6 +11,20 @@ const userSchema = new mongoose.Schema({
   isVerified: { type: Boolean, default: false }, // New field for email verification
   verificationToken: String, // New field for verification token
   verificationTokenExpires: Date, // New field for token expiration
+
+  // ==================== RBAC - CONTROL DE ACCESO ====================
+  // Administrador principal: acceso total a la plataforma y único con
+  // acceso al módulo de Gestión de Usuarios.
+  isSuperAdmin: { type: Boolean, default: false },
+  // Define si el usuario tiene acceso a la plataforma. Los usuarios
+  // existentes (sin el campo) quedan con false hasta ser activados.
+  isEnabled: { type: Boolean, default: false },
+  // Módulos específicos a los que puede acceder el usuario
+  // (ej: ['poderes', 'contratos', 'solicitudes']).
+  allowedModules: { type: [String], default: [] },
+  // Si es true puede ver las solicitudes de todos los usuarios;
+  // si es false solo las suyas propias (createdBy == user._id).
+  viewAllRequests: { type: Boolean, default: false },
 }, { timestamps: true });
 
 userSchema.methods.matchPassword = async function (enteredPassword) {

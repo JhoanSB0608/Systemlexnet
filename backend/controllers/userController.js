@@ -146,6 +146,12 @@ const authUser = async (req, res) => {
       name: user.name,
       email: user.email,
       isAdmin: user.isAdmin,
+      // RBAC: el frontend necesita estos campos para decidir la redirección
+      // (pendiente de aprobación vs. módulos permitidos).
+      isSuperAdmin: user.isSuperAdmin,
+      isEnabled: user.isEnabled,
+      allowedModules: user.allowedModules,
+      viewAllRequests: user.viewAllRequests,
       token: generateToken(user._id),
     });
   } else {
@@ -282,4 +288,73 @@ const resendVerificationEmail = async (req, res) => {
   }
 };
 
-module.exports = { authUser, registerUser, verifyEmail, resendVerificationEmail };
+// @desc    Listar todos los usuarios (para Gestión de Usuarios)
+// @route   GET /api/users
+// @access  Private/SuperAdmin
+const getUsers = async (req, res) => {
+  try {
+    const users = await User.find()
+      .select('-password -verificationToken -verificationTokenExpires -googleId')
+      .sort({ createdAt: -1 });
+    res.json(users);
+  } catch (error) {
+    console.error('Error al obtener usuarios:', error);
+    res.status(500).json({ message: 'Error al obtener la lista de usuarios.' });
+  }
+};
+
+// @desc    Actualizar permisos de un usuario (habilitar, módulos, alcance)
+// @route   PATCH /api/users/:id
+// @access  Private/SuperAdmin
+const updateUserPermissions = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isEnabled, allowedModules, viewAllRequests } = req.body;
+
+    const user = await User.findById(id);
+    if (!user) {
+      return res.status(404).json({ message: 'Usuario no encontrado.' });
+    }
+
+    // Protección: un superadmin no puede deshabilitar su propia cuenta
+    // (evita bloquearse a sí mismo sin salida).
+    if (user._id.toString() === req.user._id.toString() && isEnabled === false) {
+      return res.status(400).json({ message: 'No puedes deshabilitar tu propia cuenta.' });
+    }
+
+    if (typeof isEnabled === 'boolean') {
+      user.isEnabled = isEnabled;
+    }
+
+    if (typeof viewAllRequests === 'boolean') {
+      user.viewAllRequests = viewAllRequests;
+    }
+
+    if (allowedModules !== undefined) {
+      if (!Array.isArray(allowedModules) || !allowedModules.every((m) => typeof m === 'string')) {
+        return res.status(400).json({ message: 'allowedModules debe ser un arreglo de strings.' });
+      }
+      user.allowedModules = allowedModules;
+    }
+
+    await user.save();
+
+    res.json({
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      isAdmin: user.isAdmin,
+      isSuperAdmin: user.isSuperAdmin,
+      isEnabled: user.isEnabled,
+      allowedModules: user.allowedModules,
+      viewAllRequests: user.viewAllRequests,
+      isVerified: user.isVerified,
+      createdAt: user.createdAt,
+    });
+  } catch (error) {
+    console.error('Error al actualizar permisos del usuario:', error);
+    res.status(500).json({ message: 'Error al actualizar los permisos del usuario.' });
+  }
+};
+
+module.exports = { authUser, registerUser, verifyEmail, resendVerificationEmail, getUsers, updateUserPermissions };

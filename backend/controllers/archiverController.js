@@ -1,4 +1,5 @@
 const ArchiverEntry = require('../models/archiverEntryModel');
+const { canViewAllRequests } = require('../utils/permissions');
 
 // @desc    Create a new Archiver Entry (Insolvencia or Conciliacion)
 // @route   POST /api/archiver
@@ -40,9 +41,11 @@ const createArchiverEntry = async (req, res) => {
 // @route   GET /api/archiver
 // @access  Private
 const getArchiverEntries = async (req, res) => {
-  const user = req.user._id;
   try {
-    const entries = await ArchiverEntry.find({ user }).sort({ createdAt: -1 });
+    // RBAC - Visibilidad: SuperAdmin o viewAllRequests ven todas las
+    // entradas archivadas; el resto solo las propias.
+    const query = canViewAllRequests(req.user) ? {} : { user: req.user._id };
+    const entries = await ArchiverEntry.find(query).sort({ createdAt: -1 });
     res.json(entries);
   } catch (error) {
     console.error('Error fetching archiver entries:', error);
@@ -58,7 +61,9 @@ const getArchiverEntryById = async (req, res) => {
   const user = req.user._id;
 
   try {
-    const entry = await ArchiverEntry.findOne({ _id: id, user });
+    // RBAC: dueño o usuario con visión global.
+    const scope = canViewAllRequests(req.user) ? {} : { user };
+    const entry = await ArchiverEntry.findOne({ _id: id, ...scope });
     if (!entry) {
       return res.status(404).json({ message: 'Archiver Entry not found or unauthorized.' });
     }
@@ -82,7 +87,9 @@ const uploadArchiverAnexo = async (req, res) => {
   }
 
   try {
-    const entry = await ArchiverEntry.findOne({ _id: id, user });
+    // RBAC: dueño o usuario con visión global.
+    const scope = canViewAllRequests(req.user) ? {} : { user };
+    const entry = await ArchiverEntry.findOne({ _id: id, ...scope });
     if (!entry) {
       return res.status(404).json({ message: 'Archiver Entry not found or unauthorized.' });
     }
