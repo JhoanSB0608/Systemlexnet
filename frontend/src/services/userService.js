@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // URL base de la API. En desarrollo apunta a localhost:3000; en producción se
 // sobreescribe con REACT_APP_BACKEND_URL.
-export const API_BASE_URL = 'https://api.systemlex.com.co'
+export const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:3000';
 
 const API_URL = `${API_BASE_URL}/api/users`;
 const AUTH_URL = `${API_BASE_URL}/api/auth`;
@@ -53,5 +53,31 @@ export const getMe = async () => {
 
 export const resendVerificationEmail = async (email) => {
   const response = await axios.post(`${API_URL}/resend-verification`, { email });
+  return response.data;
+};
+
+// ---------------------------------------------------------------------------
+// Gestión de usuarios (RBAC) - requiere token de SuperAdmin en el backend
+// ---------------------------------------------------------------------------
+const getAuthConfig = () => {
+  const userInfoString = localStorage.getItem('userInfo');
+  const userInfo = userInfoString ? JSON.parse(userInfoString) : null;
+  if (!userInfo || !userInfo.token) {
+    throw new Error('No autorizado, inicie sesión de nuevo.');
+  }
+  return {
+    headers: { Authorization: `Bearer ${userInfo.token}` },
+  };
+};
+
+// GET /api/users - listado completo de usuarios
+export const getUsers = async () => {
+  const response = await axios.get(`${API_URL}`, getAuthConfig());
+  return response.data;
+};
+
+// PATCH /api/users/:id - actualiza permisos (isEnabled, allowedModules, viewAllRequests)
+export const updateUserPermissions = async (userId, permissions) => {
+  const response = await axios.patch(`${API_URL}/${userId}`, permissions, getAuthConfig());
   return response.data;
 };
